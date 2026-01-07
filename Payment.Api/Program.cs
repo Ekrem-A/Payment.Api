@@ -11,6 +11,7 @@ using Payment.Infrastructure.Configuration;
 using Payment.Infrastructure.External;
 using Payment.Infrastructure.Messaging;
 using Payment.Infrastructure.Persistence;
+using Payment.Api.Infrastructure;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -37,6 +38,13 @@ builder.Services.Configure<KafkaSettings>(builder.Configuration.GetSection(Kafka
 // Database Configuration
 // ================================
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+
+if (string.IsNullOrEmpty(connectionString))
+{
+    Log.Error("Database connection string is not configured!");
+    throw new InvalidOperationException("Database connection string 'DefaultConnection' is required.");
+}
+
 builder.Services.AddDbContext<PaymentDbContext>(options =>
 {
     options.UseNpgsql(connectionString, npgsqlOptions =>
@@ -51,7 +59,7 @@ builder.Services.AddDbContext<PaymentDbContext>(options =>
 // ================================
 // Ensure Database Tables Exist
 // ================================
-await EnsureDatabaseTablesExistAsync(connectionString!);
+await EnsureDatabaseTablesExistAsync(connectionString);
 
 // ================================
 // Repository & Unit of Work
@@ -78,11 +86,23 @@ builder.Services.AddHttpClient<IPaytrService, PaytrService>(client =>
 .AddPolicyHandler(GetCircuitBreakerPolicy());
 
 // ================================
-// Kafka Producer & Consumers
+// Kafka Producer & Consumers (Optional - only if configured)
 // ================================
-builder.Services.AddSingleton<IEventPublisher, KafkaProducer>();
-builder.Services.AddHostedService<OrderCreatedConsumer>();
-builder.Services.AddHostedService<OutboxPublisherWorker>();
+var kafkaSettings = builder.Configuration.GetSection(KafkaSettings.SectionName).Get<KafkaSettings>() ?? new KafkaSettings();
+var kafkaEnabled = !string.IsNullOrEmpty(kafkaSettings.BootstrapServers);
+
+if (kafkaEnabled)
+{
+    Log.Information("Kafka is enabled. BootstrapServers: {Servers}", kafkaSettings.BootstrapServers);
+    builder.Services.AddSingleton<IEventPublisher, KafkaProducer>();
+    builder.Services.AddHostedService<OrderCreatedConsumer>();
+    builder.Services.AddHostedService<OutboxPublisherWorker>();
+}
+else
+{
+    Log.Warning("Kafka is not configured. Messaging features will be disabled.");
+    builder.Services.AddSingleton<IEventPublisher, NoOpEventPublisher>();
+}
 
 // ================================
 // OpenTelemetry Configuration
@@ -102,10 +122,6 @@ builder.Services.AddOpenTelemetry()
         {
             tracing.AddOtlpExporter(options => options.Endpoint = new Uri(otlpEndpoint));
         }
-        else
-        {
-            tracing.AddConsoleExporter();
-        }
     })
     .WithMetrics(metrics =>
     {
@@ -117,20 +133,17 @@ builder.Services.AddOpenTelemetry()
         {
             metrics.AddOtlpExporter(options => options.Endpoint = new Uri(otlpEndpoint));
         }
-        else
-        {
-            metrics.AddConsoleExporter();
-        }
     });
 
 // ================================
 // Health Checks
 // ================================
-var kafkaSettings = builder.Configuration.GetSection(KafkaSettings.SectionName).Get<KafkaSettings>() ?? new KafkaSettings();
+var healthChecks = builder.Services.AddHealthChecks()
+    .AddNpgSql(connectionString, name: "postgres", tags: new[] { "db", "ready" });
 
-builder.Services.AddHealthChecks()
-    .AddNpgSql(connectionString!, name: "postgres", tags: new[] { "db", "ready" })
-    .AddKafka(config =>
+if (kafkaEnabled)
+{
+    healthChecks.AddKafka(config =>
     {
         config.BootstrapServers = kafkaSettings.BootstrapServers;
         if (!string.IsNullOrEmpty(kafkaSettings.SaslUsername))
@@ -141,6 +154,7 @@ builder.Services.AddHealthChecks()
             config.SaslPassword = kafkaSettings.SaslPassword;
         }
     }, name: "kafka", tags: new[] { "messaging", "ready" });
+}
 
 // ================================
 // API Configuration
@@ -171,11 +185,9 @@ app.UseSerilogRequestLogging(options =>
     };
 });
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+// Enable Swagger in all environments for Railway
+app.UseSwagger();
+app.UseSwaggerUI();
 
 app.UseHealthChecks("/health");
 app.UseHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
@@ -215,19 +227,16 @@ static async Task EnsureDatabaseTablesExistAsync(string connectionString)
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
         
-        // Check if payments table exists
         await using var checkCmd = new NpgsqlCommand(
             "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'payments')", 
             connection);
-        var exists = (bool)(await checkCmd.ExecuteScalarAsync())!
-            ;
+        var exists = (bool)(await checkCmd.ExecuteScalarAsync())!;
         
         if (!exists)
         {
             Log.Information("Creating database tables...");
             
             var createTablesSql = @"
-                -- Create payments table
                 CREATE TABLE IF NOT EXISTS payments (
                     payment_id UUID PRIMARY KEY,
                     order_id UUID NOT NULL UNIQUE,
@@ -241,7 +250,6 @@ static async Task EnsureDatabaseTablesExistAsync(string connectionString)
                     updated_at TIMESTAMP NOT NULL
                 );
 
-                -- Create payment_attempts table
                 CREATE TABLE IF NOT EXISTS payment_attempts (
                     attempt_id UUID PRIMARY KEY,
                     payment_id UUID NOT NULL REFERENCES payments(payment_id) ON DELETE CASCADE,
@@ -255,7 +263,6 @@ static async Task EnsureDatabaseTablesExistAsync(string connectionString)
                     completed_at TIMESTAMP
                 );
 
-                -- Create outbox_messages table
                 CREATE TABLE IF NOT EXISTS outbox_messages (
                     message_id UUID PRIMARY KEY,
                     type VARCHAR(200) NOT NULL,
@@ -267,7 +274,6 @@ static async Task EnsureDatabaseTablesExistAsync(string connectionString)
                     last_error VARCHAR(2000)
                 );
 
-                -- Create refunds table
                 CREATE TABLE IF NOT EXISTS refunds (
                     refund_id UUID PRIMARY KEY,
                     payment_id UUID NOT NULL REFERENCES payments(payment_id) ON DELETE CASCADE,
@@ -281,7 +287,6 @@ static async Task EnsureDatabaseTablesExistAsync(string connectionString)
                     completed_at TIMESTAMP
                 );
 
-                -- Create indexes
                 CREATE INDEX IF NOT EXISTS ix_payments_order_id ON payments(order_id);
                 CREATE INDEX IF NOT EXISTS ix_payment_attempts_provider_reference ON payment_attempts(provider_reference);
                 CREATE INDEX IF NOT EXISTS ix_payment_attempts_payment_id ON payment_attempts(payment_id);
