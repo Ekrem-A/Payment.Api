@@ -5,12 +5,13 @@ using OpenTelemetry.Trace;
 using Polly;
 using Polly.Extensions.Http;
 using Serilog;
-using Payment.Api.Application.Interfaces;
-using Payment.Api.Infrastructure.Configuration;
-using Payment.Api.Infrastructure.External;
-using Payment.Api.Infrastructure.Messaging;
-using Payment.Api.Infrastructure.Persistence;
-using PaymentService = Payment.Api.Application.Services.PaymentService;
+using Payment.Application.Interfaces;
+using Payment.Application.Services;
+using Payment.Infrastructure.Configuration;
+using Payment.Infrastructure.External;
+using Payment.Infrastructure.Messaging;
+using Payment.Infrastructure.Persistence;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -46,6 +47,11 @@ builder.Services.AddDbContext<PaymentDbContext>(options =>
             errorCodesToAdd: null);
     });
 });
+
+// ================================
+// Ensure Database Tables Exist
+// ================================
+await EnsureDatabaseTablesExistAsync(connectionString!);
 
 // ================================
 // Repository & Unit of Work
@@ -154,24 +160,6 @@ builder.Services.AddSwaggerGen(options =>
 var app = builder.Build();
 
 // ================================
-// Database Migration (Development only)
-// ================================
-if (app.Environment.IsDevelopment())
-{
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PaymentDbContext>();
-    try
-    {
-        await db.Database.MigrateAsync();
-        Log.Information("Database migration completed successfully");
-    }
-    catch (Exception ex)
-    {
-        Log.Warning(ex, "Database migration failed. Ensure database is running.");
-    }
-}
-
-// ================================
 // Middleware Pipeline
 // ================================
 app.UseSerilogRequestLogging(options =>
@@ -215,6 +203,107 @@ catch (Exception ex)
 finally
 {
     await Log.CloseAndFlushAsync();
+}
+
+// ================================
+// Database Initialization
+// ================================
+static async Task EnsureDatabaseTablesExistAsync(string connectionString)
+{
+    try
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        
+        // Check if payments table exists
+        await using var checkCmd = new NpgsqlCommand(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'payments')", 
+            connection);
+        var exists = (bool)(await checkCmd.ExecuteScalarAsync())!
+            ;
+        
+        if (!exists)
+        {
+            Log.Information("Creating database tables...");
+            
+            var createTablesSql = @"
+                -- Create payments table
+                CREATE TABLE IF NOT EXISTS payments (
+                    payment_id UUID PRIMARY KEY,
+                    order_id UUID NOT NULL UNIQUE,
+                    user_id UUID NOT NULL,
+                    amount DECIMAL(18, 2) NOT NULL,
+                    currency VARCHAR(10) NOT NULL,
+                    status INTEGER NOT NULL,
+                    provider_reference VARCHAR(500),
+                    failure_reason VARCHAR(1000),
+                    created_at TIMESTAMP NOT NULL,
+                    updated_at TIMESTAMP NOT NULL
+                );
+
+                -- Create payment_attempts table
+                CREATE TABLE IF NOT EXISTS payment_attempts (
+                    attempt_id UUID PRIMARY KEY,
+                    payment_id UUID NOT NULL REFERENCES payments(payment_id) ON DELETE CASCADE,
+                    provider VARCHAR(50) NOT NULL,
+                    provider_reference VARCHAR(500),
+                    status INTEGER NOT NULL,
+                    request_payload TEXT,
+                    response_payload TEXT,
+                    error_message VARCHAR(1000),
+                    created_at TIMESTAMP NOT NULL,
+                    completed_at TIMESTAMP
+                );
+
+                -- Create outbox_messages table
+                CREATE TABLE IF NOT EXISTS outbox_messages (
+                    message_id UUID PRIMARY KEY,
+                    type VARCHAR(200) NOT NULL,
+                    payload TEXT NOT NULL,
+                    correlation_id VARCHAR(100),
+                    occurred_at TIMESTAMP NOT NULL,
+                    processed_at TIMESTAMP,
+                    retry_count INTEGER NOT NULL DEFAULT 0,
+                    last_error VARCHAR(2000)
+                );
+
+                -- Create refunds table
+                CREATE TABLE IF NOT EXISTS refunds (
+                    refund_id UUID PRIMARY KEY,
+                    payment_id UUID NOT NULL REFERENCES payments(payment_id) ON DELETE CASCADE,
+                    amount DECIMAL(18, 2) NOT NULL,
+                    currency VARCHAR(10) NOT NULL,
+                    status INTEGER NOT NULL,
+                    reason VARCHAR(500),
+                    provider_reference VARCHAR(500),
+                    failure_reason VARCHAR(1000),
+                    created_at TIMESTAMP NOT NULL,
+                    completed_at TIMESTAMP
+                );
+
+                -- Create indexes
+                CREATE INDEX IF NOT EXISTS ix_payments_order_id ON payments(order_id);
+                CREATE INDEX IF NOT EXISTS ix_payment_attempts_provider_reference ON payment_attempts(provider_reference);
+                CREATE INDEX IF NOT EXISTS ix_payment_attempts_payment_id ON payment_attempts(payment_id);
+                CREATE INDEX IF NOT EXISTS ix_outbox_pending ON outbox_messages(processed_at, occurred_at);
+                CREATE INDEX IF NOT EXISTS ix_refunds_payment_id ON refunds(payment_id);
+            ";
+            
+            await using var createCmd = new NpgsqlCommand(createTablesSql, connection);
+            await createCmd.ExecuteNonQueryAsync();
+            
+            Log.Information("Database tables created successfully");
+        }
+        else
+        {
+            Log.Information("Database tables already exist");
+        }
+    }
+    catch (Exception ex)
+    {
+        Log.Error(ex, "Failed to ensure database tables exist");
+        throw;
+    }
 }
 
 // ================================

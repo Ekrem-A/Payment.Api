@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore.Storage;
-using Payment.Api.Application.Interfaces;
-using Payment.Api.Infrastructure.Persistence.Repositories;
+using Payment.Application.Interfaces;
+using Payment.Infrastructure.Persistence.Repositories;
 
-namespace Payment.Api.Infrastructure.Persistence;
+namespace Payment.Infrastructure.Persistence;
 
 public class UnitOfWork : IUnitOfWork, IDisposable
 {

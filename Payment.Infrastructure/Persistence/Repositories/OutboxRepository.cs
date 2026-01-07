@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using Payment.Api.Application.Interfaces;
-using Payment.Api.Domain.Entities;
+using Payment.Application.Interfaces;
+using Payment.Domain.Entities;
 
-namespace Payment.Api.Infrastructure.Persistence.Repositories;
+namespace Payment.Infrastructure.Persistence.Repositories;
 
 public class OutboxRepository : IOutboxRepository
 {

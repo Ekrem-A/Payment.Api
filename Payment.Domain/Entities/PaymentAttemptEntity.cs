@@ -1,6 +1,6 @@
-using Payment.Api.Domain.Enums;
+using Payment.Domain.Enums;
 
-namespace Payment.Api.Domain.Entities;
+namespace Payment.Domain.Entities;
 
 public class PaymentAttemptEntity
 {

@@ -3,11 +3,11 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Payment.Api.Application.DTOs;
-using Payment.Api.Application.Interfaces;
-using Payment.Api.Infrastructure.Configuration;
+using Payment.Application.DTOs;
+using Payment.Application.Interfaces;
+using Payment.Infrastructure.Configuration;
 
-namespace Payment.Api.Infrastructure.External;
+namespace Payment.Infrastructure.External;
 
 public class PaytrService : IPaytrService
 {

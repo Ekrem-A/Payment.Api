@@ -1,4 +1,4 @@
-namespace Payment.Api.Infrastructure.Configuration;
+namespace Payment.Infrastructure.Configuration;
 
 public class KafkaSettings
 {

@@ -1,13 +1,12 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
-using Payment.Api.Application.DTOs;
-using Payment.Api.Application.Events;
-using Payment.Api.Application.Interfaces;
-using Payment.Api.Domain.Entities;
-using Payment.Api.Domain.Enums;
-using RefundEntity = Payment.Api.Domain.Entities.RefundEntity;
+using Payment.Application.DTOs;
+using Payment.Application.Events;
+using Payment.Application.Interfaces;
+using Payment.Domain.Entities;
+using Payment.Domain.Enums;
 
-namespace Payment.Api.Application.Services;
+namespace Payment.Application.Services;
 
 public class PaymentService
 {

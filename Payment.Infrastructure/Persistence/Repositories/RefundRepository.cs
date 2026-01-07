@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using Payment.Api.Application.Interfaces;
-using Payment.Api.Domain.Entities;
-using Payment.Api.Domain.Enums;
+using Payment.Application.Interfaces;
+using Payment.Domain.Entities;
+using Payment.Domain.Enums;
 
-namespace Payment.Api.Infrastructure.Persistence.Repositories;
+namespace Payment.Infrastructure.Persistence.Repositories;
 
 public class RefundRepository : IRefundRepository
 {

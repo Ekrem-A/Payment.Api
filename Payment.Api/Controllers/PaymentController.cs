@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using Payment.Api.Application.DTOs;
-using Payment.Api.Infrastructure.Configuration;
-using PaymentService = Payment.Api.Application.Services.PaymentService;
+using Payment.Application.DTOs;
+using Payment.Application.Services;
+using Payment.Infrastructure.Configuration;
 
 namespace Payment.Api.Controllers;
 

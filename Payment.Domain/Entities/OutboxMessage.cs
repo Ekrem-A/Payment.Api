@@ -1,4 +1,4 @@
-namespace Payment.Api.Domain.Entities;
+namespace Payment.Domain.Entities;
 
 public class OutboxMessage
 {

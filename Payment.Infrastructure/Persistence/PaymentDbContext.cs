@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using Payment.Api.Domain.Entities;
+using Payment.Domain.Entities;
 
-namespace Payment.Api.Infrastructure.Persistence;
+namespace Payment.Infrastructure.Persistence;
 
 public class PaymentDbContext : DbContext
 {

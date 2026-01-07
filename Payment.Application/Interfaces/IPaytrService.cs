@@ -1,6 +1,6 @@
-using Payment.Api.Application.DTOs;
+using Payment.Application.DTOs;
 
-namespace Payment.Api.Application.Interfaces;
+namespace Payment.Application.Interfaces;
 
 public interface IPaytrService
 {

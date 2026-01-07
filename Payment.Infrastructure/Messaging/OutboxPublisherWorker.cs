@@ -3,11 +3,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Payment.Api.Application.Events;
-using Payment.Api.Application.Interfaces;
-using Payment.Api.Infrastructure.Configuration;
+using Payment.Application.Events;
+using Payment.Application.Interfaces;
+using Payment.Infrastructure.Configuration;
 
-namespace Payment.Api.Infrastructure.Messaging;
+namespace Payment.Infrastructure.Messaging;
 
 public class OutboxPublisherWorker : BackgroundService
 {

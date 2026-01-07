@@ -4,11 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Payment.Api.Application.Events;
-using Payment.Api.Infrastructure.Configuration;
-using PaymentService = Payment.Api.Application.Services.PaymentService;
+using Payment.Application.Events;
+using Payment.Application.Services;
+using Payment.Infrastructure.Configuration;
 
-namespace Payment.Api.Infrastructure.Messaging;
+namespace Payment.Infrastructure.Messaging;
 
 public class OrderCreatedConsumer : BackgroundService
 {

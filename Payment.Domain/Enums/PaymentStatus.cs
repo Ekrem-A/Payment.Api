@@ -1,4 +1,4 @@
-namespace Payment.Api.Domain.Enums;
+namespace Payment.Domain.Enums;
 
 public enum PaymentStatus
 {

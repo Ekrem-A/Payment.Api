@@ -1,4 +1,4 @@
-namespace Payment.Api.Application.Interfaces;
+namespace Payment.Application.Interfaces;
 
 public interface IEventPublisher
 {
