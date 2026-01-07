@@ -39,10 +39,21 @@ builder.Services.Configure<KafkaSettings>(builder.Configuration.GetSection(Kafka
 // ================================
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 
+// Support Railway's DATABASE_URL format
 if (string.IsNullOrEmpty(connectionString))
 {
-    Log.Error("Database connection string is not configured!");
-    throw new InvalidOperationException("Database connection string 'DefaultConnection' is required.");
+    var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+    if (!string.IsNullOrEmpty(databaseUrl))
+    {
+        connectionString = ConvertDatabaseUrlToConnectionString(databaseUrl);
+        Log.Information("Using DATABASE_URL environment variable");
+    }
+}
+
+if (string.IsNullOrEmpty(connectionString))
+{
+    Log.Error("Database connection string is not configured! Set ConnectionStrings__DefaultConnection or DATABASE_URL");
+    throw new InvalidOperationException("Database connection string 'DefaultConnection' or DATABASE_URL environment variable is required.");
 }
 
 builder.Services.AddDbContext<PaymentDbContext>(options =>
@@ -215,6 +226,23 @@ catch (Exception ex)
 finally
 {
     await Log.CloseAndFlushAsync();
+}
+
+// ================================
+// Helper: Convert DATABASE_URL to Npgsql Connection String
+// ================================
+static string ConvertDatabaseUrlToConnectionString(string databaseUrl)
+{
+    // Format: postgresql://user:password@host:port/database
+    var uri = new Uri(databaseUrl);
+    var userInfo = uri.UserInfo.Split(':');
+    var username = userInfo[0];
+    var password = userInfo.Length > 1 ? userInfo[1] : "";
+    var host = uri.Host;
+    var port = uri.Port > 0 ? uri.Port : 5432;
+    var database = uri.AbsolutePath.TrimStart('/');
+    
+    return $"Host={host};Port={port};Database={database};Username={username};Password={password};SSL Mode=Require;Trust Server Certificate=true";
 }
 
 // ================================
